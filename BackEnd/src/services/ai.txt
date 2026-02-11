@@ -1,0 +1,53 @@
+const { pipeline } = require('@huggingface/transformers');
+
+let pipe = null;
+
+async function generateContent(codeSnippet) {
+  try {
+    if (!pipe) {
+      console.log("Initializing TinyLlama with WebGPU acceleration...");
+      pipe = await pipeline('text-generation', 'Xenova/TinyLlama-1.1B-Chat-v1.0', {
+        // 'webgpu' sends the workload to your GPU
+        device: 'cpu',
+        // 4-bit quantization is highly recommended for GPU memory efficiency
+      });
+    }
+
+    // TinyLlama Chat Template
+    const prompt = `
+    <|system|>
+    You are an expert Senior Systems Engineer. Review the provided code for:
+    1. Critical bugs or logic errors.
+    2. Security vulnerabilities.
+    3. Clean code improvements.
+
+    Keep your response brief and use this format:
+    - **Issues Found**: (List bugs or "None")
+    - **Suggested Fix**: (Brief code snippet)
+    - **Score**: (0-10)</s>
+    <|user|>
+    Review this code:
+    ${codeSnippet}</s>
+    <|assistant|>
+    Review:`;
+
+    const result = await pipe(prompt, {
+      max_new_tokens: 300,
+      temperature: 0.2, // Lower temperature for more focused, professional reviews
+      do_sample: true,
+      return_full_text: false,
+    });
+
+    return result[0].generated_text;
+
+  } catch (error) {
+    if (error.message.includes('WebGPU')) {
+      console.warn("WebGPU not available, falling back to CPU...");
+      // Optional: Logic to re-initialize with device: 'cpu'
+    }
+    console.error("Inference Error:", error);
+    throw error;
+  }
+}
+
+module.exports = { generateContent };
